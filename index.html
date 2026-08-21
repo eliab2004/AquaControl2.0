@@ -106,5 +106,55 @@ $('dateText').textContent=new Intl.DateTimeFormat('es-GT',{weekday:'long',day:'n
 if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
 })();
 </script>
+<script>
+(() => {
+  const CONTROL_HUB_ENDPOINT = 'https://control-hub-felix.fhernandeza12.chatgpt.site/api/installations/heartbeat';
+  const CLIENT_VERSION = '2.0.1';
+  const INSTALL_KEY = 'control_hub_install_id';
+  const NAME_KEY = 'control_hub_display_name';
+
+  function installId() {
+    let value = localStorage.getItem(INSTALL_KEY);
+    if (!value) {
+      value = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem(INSTALL_KEY, value);
+    }
+    return value;
+  }
+
+  function businessName() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('aquacontrol_v3') || '{}');
+      return String(saved?.settings?.businessName || '').trim();
+    } catch { return ''; }
+  }
+
+  function platformName() {
+    const agent = navigator.userAgent;
+    const base = /Android/i.test(agent) ? 'Android' : /iPhone|iPad/i.test(agent) ? 'iPhone/iPad' : /Windows/i.test(agent) ? 'Windows' : /Mac/i.test(agent) ? 'Mac' : /Linux/i.test(agent) ? 'Linux' : 'Navegador';
+    const installed = matchMedia('(display-mode: standalone)').matches ? ' · App instalada' : ' · Web';
+    return base + installed;
+  }
+
+  async function heartbeat(askName = false) {
+    let displayName = localStorage.getItem(NAME_KEY) || businessName();
+    if (!displayName && askName) {
+      displayName = (prompt('Para identificar este dispositivo en Control Hub, escribe tu nombre o el nombre del negocio:') || '').trim();
+      if (displayName) localStorage.setItem(NAME_KEY, displayName.slice(0, 100));
+    }
+    displayName = displayName || `Aqua Control · ${installId().replace(/-/g, '').slice(-6).toUpperCase()}`;
+    try {
+      await fetch(CONTROL_HUB_ENDPOINT, {
+        method: 'POST', mode: 'cors', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: 'aqua-control', installId: installId(), displayName, version: CLIENT_VERSION, license: 'Gratis', platform: platformName(), source: 'github' })
+      });
+    } catch { /* Aqua Control sigue funcionando aunque no haya conexión. */ }
+  }
+
+  addEventListener('load', () => setTimeout(() => heartbeat(!localStorage.getItem(NAME_KEY) && !businessName()), 1200));
+  setInterval(() => heartbeat(false), 15 * 60 * 1000);
+})();
+</script>
 </body>
 </html>
